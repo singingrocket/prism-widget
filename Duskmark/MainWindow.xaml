@@ -6,11 +6,9 @@
     Title="Duskmark">
 
     <Grid x:Name="Root"
-          Width="300"
           VerticalAlignment="Top"
+          HorizontalAlignment="Left"
           Background="Transparent"
-          PointerEntered="Root_PointerEntered"
-          PointerExited="Root_PointerExited"
           PointerPressed="Root_PointerPressed"
           PointerMoved="Root_PointerMoved"
           PointerReleased="Root_PointerReleased"
@@ -42,8 +40,15 @@
             </MenuFlyout>
         </Grid.ContextFlyout>
 
+        <!-- Column 1 is the rail; the side panel opens in column 0 or 2, whichever side has room -->
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
         <!-- Specular sheen on top of the acrylic -->
-        <Border x:Name="Sheen" IsHitTestVisible="False" CornerRadius="{StaticResource WidgetCornerRadius}">
+        <Border x:Name="Sheen" Grid.ColumnSpan="3" IsHitTestVisible="False" CornerRadius="{StaticResource WidgetCornerRadius}">
             <Border.Background>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="0.9,0.8">
                     <GradientStop Color="#73FFFFFF" Offset="0" />
@@ -53,56 +58,234 @@
             </Border.Background>
         </Border>
 
-        <StackPanel Padding="20,14,20,12">
-            <StackPanel Orientation="Horizontal">
-                <TextBlock x:Name="TimeText"
-                           Text="10:42"
-                           FontSize="56"
-                           FontWeight="SemiBold"
-                           CharacterSpacing="-30"
-                           LineHeight="54"
-                           LineStackingStrategy="BlockLineHeight" />
-                <TextBlock x:Name="AmPmText"
-                           Text="AM"
-                           FontSize="18"
-                           FontWeight="Medium"
-                           Opacity="0.55"
-                           Margin="6,0,0,6"
-                           VerticalAlignment="Bottom" />
+        <!-- Rail: folded (icons) or unfolded (labels); widths are set in code -->
+        <Grid x:Name="Rail" Grid.Column="1" Width="64" VerticalAlignment="Top">
+            <StackPanel Padding="10,12,10,10" Spacing="2">
+                <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,0,0,4">
+                    <Border Width="36" Height="36" CornerRadius="18" Margin="4,0,0,0">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#4C78FF" Offset="0" />
+                                <GradientStop Color="#A56EFF" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <TextBlock Text="D" Foreground="White" FontWeight="Bold" FontSize="16"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel Tag="wide" VerticalAlignment="Center">
+                        <TextBlock Text="Duskmark" FontSize="14" FontWeight="SemiBold" />
+                        <TextBlock Text="Your day at a glance" FontSize="11" Opacity="0.6" />
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel Tag="narrow" HorizontalAlignment="Center" Margin="0,6,0,6">
+                    <TextBlock x:Name="MiniTimeText" Text="10:42" FontSize="15" FontWeight="Bold" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="MiniAmPmText" Text="AM" FontSize="10" Opacity="0.55" HorizontalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel Tag="wide" Padding="6,6,6,8">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="TimeText" Text="10:42" FontSize="40" FontWeight="SemiBold" CharacterSpacing="-20"
+                                   LineHeight="42" LineStackingStrategy="BlockLineHeight" />
+                        <TextBlock x:Name="AmPmText" Text="AM" FontSize="14" FontWeight="Medium" Opacity="0.55"
+                                   Margin="4,0,0,5" VerticalAlignment="Bottom" />
+                    </StackPanel>
+                    <TextBlock x:Name="DateText" Text="Thursday, November 5" FontSize="13" Opacity="0.7" Margin="0,4,0,0" />
+                    <TextBlock x:Name="TimeZoneText" Text="India Standard Time · UTC+05:30" FontSize="11" Opacity="0.5"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+
+                <!-- Unfolded: follow-ups and notifications are shown here, moved in from the side panel -->
+                <Border x:Name="InlineHost" Tag="wide" Margin="0,4,0,0" />
+
+                <TextBlock x:Name="TodaySection" Text="TODAY" Style="{StaticResource RailSectionStyle}" />
+                <Button x:Name="NotificationsHeader" Style="{StaticResource RailItemStyle}" Click="NotificationsHeader_Click"
+                        AutomationProperties.Name="Notifications">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="24" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xEA8F;" FontSize="16" />
+                        <TextBlock Tag="wide" Grid.Column="1" Text="Notifications" Style="{StaticResource RailLabelStyle}" />
+                        <Border x:Name="NotifCount" Grid.Column="2" Style="{StaticResource RailCountStyle}" Visibility="Collapsed">
+                            <TextBlock x:Name="NotifCountText" Text="0" FontSize="11" FontWeight="SemiBold" />
+                        </Border>
+                        <Border x:Name="NotifDot" Style="{StaticResource RailDotStyle}" Background="#4C78FF" Visibility="Collapsed">
+                            <TextBlock x:Name="NotifDotText" Text="0" Style="{StaticResource RailDotTextStyle}" />
+                        </Border>
+                    </Grid>
+                </Button>
+                <Button x:Name="FollowUpsButton" Style="{StaticResource RailItemStyle}" Click="FollowUpsButton_Click"
+                        ToolTipService.ToolTip="Follow-ups" AutomationProperties.Name="Follow-ups">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="24" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE735;" FontSize="16" />
+                        <TextBlock Tag="wide" Grid.Column="1" Text="Follow-ups" Style="{StaticResource RailLabelStyle}" />
+                        <Border x:Name="FollowUpBadge" Grid.Column="2" Style="{StaticResource RailCountStyle}"
+                                Background="#FFF1D6" Visibility="Collapsed">
+                            <TextBlock x:Name="FollowUpBadgeText" Text="0" FontSize="11" FontWeight="SemiBold"
+                                       Foreground="{StaticResource FollowUpTextBrush}" />
+                        </Border>
+                        <Border x:Name="FollowUpDot" Style="{StaticResource RailDotStyle}" Background="{StaticResource FollowUpBrush}"
+                                Visibility="Collapsed">
+                            <TextBlock x:Name="FollowUpDotText" Text="0" Style="{StaticResource RailDotTextStyle}" />
+                        </Border>
+                    </Grid>
+                </Button>
+                <Button x:Name="HistoryRailButton" Style="{StaticResource RailItemStyle}" Click="FollowUpHistoryButton_Click"
+                        ToolTipService.ToolTip="Follow-up history" AutomationProperties.Name="Follow-up history">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="24" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE81C;" FontSize="16" />
+                        <TextBlock Tag="wide" Grid.Column="1" Text="History" Style="{StaticResource RailLabelStyle}" />
+                    </Grid>
+                </Button>
+
+                <TextBlock x:Name="AudioSection" Text="AUDIO" Style="{StaticResource RailSectionStyle}" />
+                <Button x:Name="SpectrumButton" Style="{StaticResource RailItemStyle}"
+                        ToolTipService.ToolTip="Spectrum source" AutomationProperties.Name="Spectrum source">
+                    <Button.Flyout>
+                        <MenuFlyout x:Name="RailSpectrumMenu" Opening="RailSpectrumMenu_Opening">
+                            <RadioMenuFlyoutItem Text="Off" GroupName="RailSpectrum" Tag="Off" Click="SpectrumItem_Click" />
+                            <RadioMenuFlyoutItem Text="Speakers" GroupName="RailSpectrum" Tag="Speakers" Click="SpectrumItem_Click" />
+                            <RadioMenuFlyoutItem Text="Microphone" GroupName="RailSpectrum" Tag="Microphone" Click="SpectrumItem_Click" />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="24" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon x:Name="SpectrumIcon" Glyph="&#xE720;" FontSize="16" />
+                        <TextBlock x:Name="SpectrumLabel" Tag="wide" Grid.Column="1" Text="Spectrum · Mic"
+                                   Style="{StaticResource RailLabelStyle}" />
+                        <Ellipse x:Name="SpectrumLive" Grid.Column="2" Width="7" Height="7" Fill="#2FB35A" Visibility="Collapsed" />
+                    </Grid>
+                </Button>
+
+                <!-- Spectrum strip; bars are added in code -->
+                <Grid x:Name="SpectrumStrip"
+                      Height="22"
+                      Margin="4,2,4,4"
+                      ColumnSpacing="2"
+                      Opacity="0.35"
+                      IsHitTestVisible="False">
+                    <Grid.OpacityTransition>
+                        <ScalarTransition Duration="0:0:0.4" />
+                    </Grid.OpacityTransition>
+                </Grid>
+
+                <TextBlock x:Name="WindowSection" Text="WINDOW" Style="{StaticResource RailSectionStyle}" />
+                <Button x:Name="OnTopRailButton" Style="{StaticResource RailItemStyle}" Click="OnTopButton_Click"
+                        ToolTipService.ToolTip="Always on top" AutomationProperties.Name="Always on top">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="24" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon x:Name="OnTopIcon" Glyph="&#xE840;" FontSize="16" />
+                        <TextBlock Tag="wide" Grid.Column="1" Text="Always on top" Style="{StaticResource RailLabelStyle}" />
+                        <Border x:Name="OnTopSwitch" Tag="wide" Grid.Column="2" Style="{StaticResource RailSwitchStyle}">
+                            <Ellipse Width="14" Height="14" Fill="White" Margin="2,0" />
+                        </Border>
+                    </Grid>
+                </Button>
+                <Button x:Name="MoveAwayRailButton" Style="{StaticResource RailItemStyle}" Click="MoveAwayButton_Click"
+                        ToolTipService.ToolTip="Move away from mouse" AutomationProperties.Name="Move away from mouse">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="24" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon x:Name="MoveAwayIcon" Glyph="&#xE7C2;" FontSize="16" />
+                        <TextBlock Tag="wide" Grid.Column="1" Text="Move away" Style="{StaticResource RailLabelStyle}" />
+                        <Border x:Name="MoveAwaySwitch" Tag="wide" Grid.Column="2" Style="{StaticResource RailSwitchStyle}">
+                            <Ellipse Width="14" Height="14" Fill="White" Margin="2,0" />
+                        </Border>
+                    </Grid>
+                </Button>
+                <Button x:Name="ClickThroughRailButton" Style="{StaticResource RailItemStyle}" Click="ClickThroughButton_Click"
+                        ToolTipService.ToolTip="Click-through (turn off from the tray icon)" AutomationProperties.Name="Click-through">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="24" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon x:Name="ClickThroughIcon" Glyph="&#xE8B0;" FontSize="16" />
+                        <TextBlock Tag="wide" Grid.Column="1" Text="Click-through" Style="{StaticResource RailLabelStyle}" />
+                        <Border x:Name="ClickThroughSwitch" Tag="wide" Grid.Column="2" Style="{StaticResource RailSwitchStyle}">
+                            <Ellipse Width="14" Height="14" Fill="White" Margin="2,0" />
+                        </Border>
+                    </Grid>
+                </Button>
+
+                <Button x:Name="SettingsButton" Style="{StaticResource RailItemStyle}" Margin="0,8,0,0" Click="SettingsButton_Click"
+                        ToolTipService.ToolTip="Settings" AutomationProperties.Name="Settings">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="24" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE713;" FontSize="16" />
+                        <TextBlock Tag="wide" Grid.Column="1" Text="Settings" Style="{StaticResource RailLabelStyle}" />
+                    </Grid>
+                </Button>
+
+                <Rectangle Height="1" Fill="#0F000000" Margin="0,6,0,6" />
+                <StackPanel x:Name="BatteryBadge" Orientation="Horizontal" Spacing="5" Margin="6,0,0,0" IsHitTestVisible="False">
+                    <Grid Width="27" Height="12" VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <Border Width="24" HorizontalAlignment="Left"
+                                BorderBrush="#8C000000" BorderThickness="1.2" CornerRadius="4" Padding="1.5">
+                            <Rectangle x:Name="BatteryFill" Width="15" HorizontalAlignment="Left"
+                                       RadiusX="1.5" RadiusY="1.5" Fill="#2FB35A" />
+                        </Border>
+                        <Border Width="2" Height="4" HorizontalAlignment="Right" Margin="0,0,1,0"
+                                CornerRadius="0,1,1,0" Background="#8C000000" />
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="3" HorizontalAlignment="Center">
+                        <TextBlock x:Name="BatteryPercentText" Text="78%" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <FontIcon x:Name="ChargingIcon" Glyph="&#xE945;" FontSize="11" Opacity="0.7" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock x:Name="BatteryStateText" Tag="wide" FontSize="12" Opacity="0.6" VerticalAlignment="Center" />
+                </StackPanel>
             </StackPanel>
 
-            <TextBlock x:Name="DateText" Text="Thursday, November 5" FontSize="15" Opacity="0.7" Margin="0,2,0,0" />
-            <TextBlock x:Name="TimeZoneText" Text="India Standard Time · UTC+05:30" FontSize="12" Opacity="0.5"
-                       Margin="0,1,0,0" TextTrimming="CharacterEllipsis" />
-
-            <!-- Notifications: collapsed summary row; click to expand -->
-            <Button x:Name="NotificationsHeader" Style="{StaticResource PanelHeaderStyle}" Margin="-8,6,-8,0"
-                    Click="NotificationsHeader_Click">
-                <Grid ColumnSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <FontIcon Glyph="&#xEA8F;" FontSize="13" Opacity="0.65" VerticalAlignment="Center" />
-                    <TextBlock x:Name="NotificationsSummaryText" Grid.Column="1" Text="Notifications" FontSize="13"
-                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                    <StackPanel x:Name="FollowUpBadge" Grid.Column="2" Orientation="Horizontal" Spacing="3"
-                                VerticalAlignment="Center" Visibility="Collapsed"
-                                ToolTipService.ToolTip="Follow-ups">
-                        <FontIcon Glyph="&#xE735;" FontSize="12" Foreground="{StaticResource FollowUpBrush}" />
-                        <TextBlock x:Name="FollowUpBadgeText" Text="0" FontSize="12" FontWeight="SemiBold"
-                                   Foreground="{StaticResource FollowUpTextBrush}" />
-                    </StackPanel>
-                    <FontIcon x:Name="NotificationsChevron" Grid.Column="3" Glyph="&#xE70D;" FontSize="10" Opacity="0.6"
-                              VerticalAlignment="Center" />
-                </Grid>
+            <!-- Fold / unfold -->
+            <Button x:Name="FoldButton" Width="20" Height="20" Padding="0" CornerRadius="10"
+                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,4,0"
+                    Background="White" BorderThickness="0" Click="FoldButton_Click"
+                    AutomationProperties.Name="Fold or unfold">
+                <FontIcon x:Name="FoldGlyph" Glyph="&#xE76C;" FontSize="9" />
             </Button>
+        </Grid>
 
-            <StackPanel x:Name="NotificationsPanel" Visibility="Collapsed" Spacing="6" Margin="0,4,0,0">
-                <ScrollViewer MaxHeight="420" VerticalScrollBarVisibility="Auto" Margin="-4,0,-8,0" Padding="4,0,8,0">
-                    <StackPanel Spacing="6">
+        <!-- Side panel: follow-ups and notifications, opened from the rail -->
+        <Border x:Name="SidePanel" Grid.Column="2" Width="320" VerticalAlignment="Top" Visibility="Collapsed"
+                BorderBrush="#14000000" BorderThickness="1,0,0,0" Padding="14,14,6,12">
+            <Grid x:Name="PanelContent" RowSpacing="8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock x:Name="NotificationsSummaryText" Text="Notifications" FontSize="12" Opacity="0.65"
+                           Margin="0,0,8,0" TextTrimming="CharacterEllipsis" />
+                <ScrollViewer x:Name="PanelScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,0,8,0">
+                    <StackPanel x:Name="NotificationsPanel" Spacing="6">
                         <!-- Starred notifications and manual follow-ups, kept until marked done -->
                         <StackPanel x:Name="FollowUpsSection" Spacing="6" Margin="0,0,0,4">
                             <Grid>
@@ -141,52 +324,15 @@
                         <StackPanel x:Name="NotificationsList" Spacing="8" />
                     </StackPanel>
                 </ScrollViewer>
-                <TextBlock x:Name="NotificationsMessage" FontSize="12" Opacity="0.65" TextWrapping="Wrap"
-                           IsTextSelectionEnabled="True" Visibility="Collapsed" />
-                <Button x:Name="NotificationSettingsButton" Content="Open notification settings"
+                <TextBlock x:Name="NotificationsMessage" Grid.Row="2" FontSize="12" Opacity="0.65" TextWrapping="Wrap"
+                           Margin="0,0,8,0" IsTextSelectionEnabled="True" Visibility="Collapsed" />
+                <Button x:Name="NotificationSettingsButton" Grid.Row="3" Content="Open notification settings" Margin="0,0,8,0"
                         HorizontalAlignment="Stretch" Visibility="Collapsed" Click="NotificationSettingsButton_Click" />
-            </StackPanel>
-
-            <!-- Spectrum strip along the bottom edge; bars are added in code -->
-            <Grid x:Name="SpectrumStrip"
-                  Height="30"
-                  Margin="-10,6,-10,-12"
-                  ColumnSpacing="2"
-                  Opacity="0"
-                  Visibility="Collapsed"
-                  IsHitTestVisible="False">
-                <Grid.OpacityTransition>
-                    <ScalarTransition Duration="0:0:0.4" />
-                </Grid.OpacityTransition>
             </Grid>
-        </StackPanel>
-
-        <!-- Battery badge (swaps with the hover tools) -->
-        <StackPanel x:Name="BatteryBadge"
-                    Orientation="Horizontal"
-                    Spacing="5"
-                    Margin="0,12,16,0"
-                    HorizontalAlignment="Right"
-                    VerticalAlignment="Top"
-                    IsHitTestVisible="False">
-            <StackPanel.OpacityTransition>
-                <ScalarTransition />
-            </StackPanel.OpacityTransition>
-            <Grid Width="27" Height="12" VerticalAlignment="Center">
-                <Border Width="24" HorizontalAlignment="Left"
-                        BorderBrush="#8C000000" BorderThickness="1.2" CornerRadius="4" Padding="1.5">
-                    <Rectangle x:Name="BatteryFill" Width="15" HorizontalAlignment="Left"
-                               RadiusX="1.5" RadiusY="1.5" Fill="#2FB35A" />
-                </Border>
-                <Border Width="2" Height="4" HorizontalAlignment="Right" Margin="0,0,1,0"
-                        CornerRadius="0,1,1,0" Background="#8C000000" />
-            </Grid>
-            <TextBlock x:Name="BatteryPercentText" Text="78%" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <FontIcon x:Name="ChargingIcon" Glyph="&#xE945;" FontSize="11" Opacity="0.7" VerticalAlignment="Center" />
-        </StackPanel>
+        </Border>
 
         <!-- Grab side for "Move away from mouse": approaching from here doesn't push the widget away -->
-        <Border x:Name="GrabHandle"
+        <Border x:Name="GrabHandle" Grid.ColumnSpan="3"
                 Width="4"
                 Height="32"
                 Margin="0,0,4,0"
@@ -198,7 +344,7 @@
                 IsHitTestVisible="False" />
 
         <!-- Soft glass edge; also hides the stepped pixels of the rounded window shape -->
-        <Border IsHitTestVisible="False" BorderThickness="1" CornerRadius="{StaticResource WidgetCornerRadius}">
+        <Border Grid.ColumnSpan="3" IsHitTestVisible="False" BorderThickness="1" CornerRadius="{StaticResource WidgetCornerRadius}">
             <Border.BorderBrush>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
                     <GradientStop Color="#F2FFFFFF" Offset="0" />
@@ -207,26 +353,5 @@
                 </LinearGradientBrush>
             </Border.BorderBrush>
         </Border>
-
-        <!-- Hover tools -->
-        <StackPanel x:Name="Tools"
-                    Orientation="Horizontal"
-                    Spacing="6"
-                    Margin="0,8,10,0"
-                    HorizontalAlignment="Right"
-                    VerticalAlignment="Top"
-                    Opacity="0">
-            <StackPanel.OpacityTransition>
-                <ScalarTransition />
-            </StackPanel.OpacityTransition>
-            <Button x:Name="PinButton" Style="{StaticResource ToolButtonStyle}" Click="PinButton_Click"
-                    ToolTipService.ToolTip="Always on top">
-                <FontIcon x:Name="PinGlyph" Glyph="&#xE840;" FontSize="12" />
-            </Button>
-            <Button x:Name="SettingsButton" Style="{StaticResource ToolButtonStyle}" Click="SettingsButton_Click"
-                    ToolTipService.ToolTip="Options">
-                <FontIcon Glyph="&#xE713;" FontSize="12" />
-            </Button>
-        </StackPanel>
     </Grid>
 </Window>

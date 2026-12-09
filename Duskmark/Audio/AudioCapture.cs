@@ -1,29 +1,43 @@
 using System.Runtime.InteropServices;
+using Microsoft.Win32;
 using static Duskmark.Audio.CoreAudioInterop;
+using static Duskmark.Audio.DeviceStream;
 
 namespace Duskmark.Audio;
 
 internal enum AudioSource { Off, Speakers, Microphone }
 
 /// <summary>
-/// Captures the default speaker output (loopback) or microphone on a background thread
-/// and keeps the most recent mono samples in a ring buffer.
+/// Speakers: captures the default output (loopback).
+/// Microphone: listens to every active microphone and feeds the spectrum from the one that is hearing sound,
+/// switching automatically when another one becomes clearly louder.
 /// </summary>
 internal sealed class AudioCapture : IDisposable
 {
-    private const int RingSize = 8192;
     private const int StaleAfterMs = 250;
-    private const int DeviceCheckIntervalMs = 2000;
+    private const int ScanIntervalMs = 3000;
+    // About -60 dB: above room hiss, below quiet speech.
+    private const double SoundLevel = 0.001;
+    private const double SwitchRatio = 2.0;
+    private const int MinHoldMs = 1000;
 
-    private readonly float[] _ring = new float[RingSize];
-    private readonly object _lock = new();
-    private byte[] _scratch = [];
-    private int _writeIndex;
-    private long _lastDataTick;
-    private Thread? _thread;
+    private readonly object _gate = new();
+    private readonly List<DeviceStream> _streams = [];
+    private DeviceStream? _current;
+    private long _lastSwitchTick;
+    private Thread? _scanner;
     private volatile bool _running;
 
-    public int SampleRate { get; private set; } = 48000;
+    public int SampleRate
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _current?.SampleRate ?? 48000;
+            }
+        }
+    }
 
     public void Start(AudioSource source)
     {
@@ -33,192 +47,181 @@ internal sealed class AudioCapture : IDisposable
             return;
         }
         _running = true;
-        _thread = new Thread(() => Run(source)) { IsBackground = true, Name = "Duskmark audio capture" };
-        _thread.SetApartmentState(ApartmentState.MTA);
-        _thread.Start();
+        if (source == AudioSource.Speakers)
+        {
+            var stream = new DeviceStream(ERender, deviceId: null);
+            stream.Start();
+            lock (_gate)
+            {
+                _streams.Add(stream);
+                _current = stream;
+            }
+            return;
+        }
+        _scanner = new Thread(ScanLoop) { IsBackground = true, Name = "Duskmark microphone scan" };
+        _scanner.SetApartmentState(ApartmentState.MTA);
+        _scanner.Start();
     }
 
     public void Stop()
     {
         _running = false;
-        _thread?.Join(1000);
-        _thread = null;
-        Interlocked.Exchange(ref _lastDataTick, 0);
+        _scanner?.Join(1000);
+        _scanner = null;
+        List<DeviceStream> stopping;
+        lock (_gate)
+        {
+            stopping = [.. _streams];
+            _streams.Clear();
+            _current = null;
+        }
+        foreach (var stream in stopping)
+        {
+            stream.Dispose();
+        }
     }
 
     /// <summary>Copies the newest samples (oldest first). Returns false when no audio arrived recently.</summary>
     public bool TryGetLatest(float[] destination)
     {
-        if (Environment.TickCount64 - Interlocked.Read(ref _lastDataTick) > StaleAfterMs)
+        lock (_gate)
         {
-            return false;
-        }
-        lock (_lock)
-        {
-            int start = (_writeIndex - destination.Length + RingSize) % RingSize;
-            for (int i = 0; i < destination.Length; i++)
+            SelectSource();
+            if (_current is null || !_current.IsFresh(StaleAfterMs))
             {
-                destination[i] = _ring[(start + i) % RingSize];
+                return false;
             }
+            _current.CopyLatest(destination);
+            return true;
         }
-        return true;
     }
 
-    private void Run(AudioSource source)
+    /// <summary>Keeps the current microphone unless another is clearly louder for a while.</summary>
+    private void SelectSource()
+    {
+        DeviceStream? loudest = null;
+        foreach (var stream in _streams)
+        {
+            if (stream.IsFresh(StaleAfterMs) && (loudest is null || stream.Level > loudest.Level))
+            {
+                loudest = stream;
+            }
+        }
+        if (loudest is null || loudest == _current)
+        {
+            return;
+        }
+        long now = Environment.TickCount64;
+        bool currentGone = _current is null || !_current.IsFresh(StaleAfterMs) || !_streams.Contains(_current);
+        bool clearlyLouder = loudest.Level > SoundLevel && loudest.Level > _current!.Level * SwitchRatio
+            && now - _lastSwitchTick >= MinHoldMs;
+        if (currentGone || clearlyLouder)
+        {
+            _current = loudest;
+            _lastSwitchTick = now;
+        }
+    }
+
+    private void ScanLoop()
     {
         while (_running)
         {
             try
             {
-                CaptureUntilDeviceChanges(source == AudioSource.Speakers ? ERender : ECapture);
+                Rescan();
             }
             catch (Exception ex) when (ex is COMException or InvalidCastException or UnauthorizedAccessException)
             {
-                // No device, device removed, or microphone access blocked: retry shortly.
+                // Device list unavailable right now; try again on the next scan.
             }
-            for (int i = 0; i < 20 && _running; i++)
+            for (int i = 0; i < ScanIntervalMs / 100 && _running; i++)
             {
                 Thread.Sleep(100);
             }
         }
     }
 
-    private void CaptureUntilDeviceChanges(int dataFlow)
+    /// <summary>Starts streams for newly connected microphones and stops those that were removed.</summary>
+    private void Rescan()
     {
+        var wanted = ActiveMicrophoneIds();
+        var removed = new List<DeviceStream>();
+        lock (_gate)
+        {
+            foreach (var stream in _streams.Where(s => !wanted.Contains(s.DeviceId!)).ToList())
+            {
+                _streams.Remove(stream);
+                removed.Add(stream);
+                if (_current == stream)
+                {
+                    _current = null;
+                }
+            }
+            foreach (string id in wanted.Where(id => _streams.All(s => s.DeviceId != id)))
+            {
+                if (!_running)
+                {
+                    break;
+                }
+                var stream = new DeviceStream(ECapture, id);
+                stream.Start();
+                _streams.Add(stream);
+            }
+        }
+        foreach (var stream in removed)
+        {
+            stream.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// All active microphones. Bluetooth headset mics are skipped unless they are the Windows default,
+    /// because opening them switches the headset to low-quality call audio.
+    /// </summary>
+    private static HashSet<string> ActiveMicrophoneIds()
+    {
+        var ids = new HashSet<string>();
         var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumerator();
-        IMMDevice? device = null;
-        IAudioClient? client = null;
-        IAudioCaptureClient? capture = null;
+        IMMDeviceCollection? devices = null;
         try
         {
-            Check(enumerator.GetDefaultAudioEndpoint(dataFlow, EConsole, out device));
-            Check(device.GetId(out string deviceId));
-            var clientIid = IidAudioClient;
-            Check(device.Activate(ref clientIid, ClsCtxAll, IntPtr.Zero, out object clientObject));
-            client = (IAudioClient)clientObject;
-
-            Check(client.GetMixFormat(out IntPtr formatPointer));
-            SampleFormat format;
-            try
+            string? defaultId = null;
+            if (enumerator.GetDefaultAudioEndpoint(ECapture, EConsole, out var defaultDevice) >= 0)
             {
-                format = SampleFormat.Read(formatPointer);
-                if (!format.IsSupported)
-                {
-                    return;
-                }
-                int flags = dataFlow == ERender ? StreamFlagsLoopback : 0;
-                Check(client.Initialize(ShareModeShared, flags, 2_000_000, 0, formatPointer, IntPtr.Zero));
+                defaultDevice.GetId(out defaultId);
+                Release(defaultDevice);
             }
-            finally
+
+            Check(enumerator.EnumAudioEndpoints(ECapture, DeviceStateActive, out devices));
+            Check(devices.GetCount(out uint count));
+            for (uint i = 0; i < count; i++)
             {
-                Marshal.FreeCoTaskMem(formatPointer);
-            }
-            SampleRate = format.SampleRate;
-
-            var captureIid = IidAudioCaptureClient;
-            Check(client.GetService(ref captureIid, out object captureObject));
-            capture = (IAudioCaptureClient)captureObject;
-            Check(client.Start());
-
-            long nextDeviceCheck = Environment.TickCount64 + DeviceCheckIntervalMs;
-            while (_running)
-            {
-                Thread.Sleep(10);
-                Check(capture.GetNextPacketSize(out uint packetFrames));
-                while (packetFrames > 0)
+                if (devices.Item(i, out var device) < 0)
                 {
-                    Check(capture.GetBuffer(out IntPtr data, out uint frames, out uint bufferFlags, out _, out _));
-                    Append(data, (int)frames, format, (bufferFlags & BufferFlagsSilent) != 0);
-                    Check(capture.ReleaseBuffer(frames));
-                    Check(capture.GetNextPacketSize(out packetFrames));
+                    continue;
                 }
-
-                if (Environment.TickCount64 >= nextDeviceCheck)
+                if (device.GetId(out string id) >= 0 && (id == defaultId || !IsBluetooth(id)))
                 {
-                    nextDeviceCheck = Environment.TickCount64 + DeviceCheckIntervalMs;
-                    if (DefaultDeviceChanged(enumerator, dataFlow, deviceId))
-                    {
-                        return;
-                    }
+                    ids.Add(id);
                 }
+                Release(device);
             }
         }
         finally
         {
-            client?.Stop();
-            Release(capture);
-            Release(client);
-            Release(device);
+            Release(devices);
             Release(enumerator);
         }
+        return ids;
     }
 
-    private void Append(IntPtr data, int frames, SampleFormat format, bool silent)
+    private static bool IsBluetooth(string endpointId)
     {
-        int byteCount = frames * format.BlockAlign;
-        if (_scratch.Length < byteCount)
-        {
-            _scratch = new byte[byteCount];
-        }
-        if (!silent)
-        {
-            Marshal.Copy(data, _scratch, 0, byteCount);
-        }
-
-        var bytes = _scratch.AsSpan(0, byteCount);
-        var floats = MemoryMarshal.Cast<byte, float>(bytes);
-        var shorts = MemoryMarshal.Cast<byte, short>(bytes);
-        var ints = MemoryMarshal.Cast<byte, int>(bytes);
-        int channels = format.Channels;
-
-        lock (_lock)
-        {
-            for (int frame = 0; frame < frames; frame++)
-            {
-                float mono = 0;
-                if (!silent)
-                {
-                    for (int channel = 0; channel < channels; channel++)
-                    {
-                        int index = frame * channels + channel;
-                        mono += format.IsFloat ? floats[index]
-                            : format.BitsPerSample == 16 ? shorts[index] / 32768f
-                            : ints[index] / 2147483648f;
-                    }
-                    mono /= channels;
-                }
-                _ring[_writeIndex] = mono;
-                _writeIndex = (_writeIndex + 1) % RingSize;
-            }
-        }
-        Interlocked.Exchange(ref _lastDataTick, Environment.TickCount64);
-    }
-
-    private static bool DefaultDeviceChanged(IMMDeviceEnumerator enumerator, int dataFlow, string deviceId)
-    {
-        if (enumerator.GetDefaultAudioEndpoint(dataFlow, EConsole, out var current) < 0)
-        {
-            return true;
-        }
-        bool changed = current.GetId(out string currentId) < 0 || currentId != deviceId;
-        Release(current);
-        return changed;
-    }
-
-    private static void Check(int hresult)
-    {
-        if (hresult < 0)
-        {
-            Marshal.ThrowExceptionForHR(hresult);
-        }
-    }
-
-    private static void Release(object? comObject)
-    {
-        if (comObject is not null && Marshal.IsComObject(comObject))
-        {
-            Marshal.ReleaseComObject(comObject);
-        }
+        string guid = endpointId[(endpointId.LastIndexOf('.') + 1)..];
+        using var key = Registry.LocalMachine.OpenSubKey(
+            $@"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\{guid}\Properties");
+        return key?.GetValueNames().Any(name => key.GetValue(name) is string value
+            && value.Contains("BTH", StringComparison.OrdinalIgnoreCase)) == true;
     }
 
     public void Dispose() => Stop();

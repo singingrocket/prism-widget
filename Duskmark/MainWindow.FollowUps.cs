@@ -40,11 +40,17 @@ public sealed partial class MainWindow
         bool due = FollowUpsDue;
         NotificationsHeader.Background = due
             ? (Brush)Application.Current.Resources["FollowUpDueBrush"]
-            : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            : RailItemBackground("notif");
         if (due)
         {
-            NotificationsSummaryText.Text = pending == 1 ? "1 follow-up left today" : $"{pending} follow-ups left today";
+            // Keep the notification count visible alongside the follow-ups.
+            string followUpsText = pending == 1 ? "1 follow-up due" : $"{pending} follow-ups due";
+            NotificationsSummaryText.Text = _notificationAccess == NotificationAccess.Allowed && _notifications.Count > 0
+                ? $"{NotificationsSummaryText.Text} · {followUpsText}"
+                : followUpsText;
         }
+        // Full text on hover, in case the row is trimmed on a narrow card.
+        ToolTipService.SetToolTip(NotificationsHeader, NotificationsSummaryText.Text);
 
         string reminder = DateTime.Today.Add(FollowUpReminder).ToString("h:mm tt", CultureInfo.CurrentCulture);
         FollowUpDueText.Text = pending == 0 ? string.Empty : due ? "Due now" : $"Due by {reminder}";
@@ -58,6 +64,7 @@ public sealed partial class MainWindow
         {
             FollowUpsList.Children.Add(CreateFollowUpCard(followUp, refocus));
         }
+        UpdateRailBadges();
     }
 
     private Border CreateFollowUpCard(FollowUp followUp, bool refocusComment)

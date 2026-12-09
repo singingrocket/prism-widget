@@ -1,6 +1,6 @@
 # Duskmark
 
-A small floating glass widget for Windows 11, built with WinUI 3. It shows the time, date, time zone and battery level, a foldable panel with your Windows notifications and follow-ups, and a tiny audio spectrum analyzer along the bottom edge. The glass is styled after the frosted look of recent macOS versions.
+A floating glass rail for Windows 11, built with WinUI 3. Folded, it's a slim strip of icons; unfolded, it shows the time, date, time zone, your notification and follow-up counts, a tiny audio spectrum analyzer, quick window switches and the battery level. Clicking 🔔 or ★ opens a side panel with your Windows notifications and follow-ups. The glass is styled after the frosted look of recent macOS versions.
 
 ```
 ┌──────────────────────────────┐
@@ -19,7 +19,7 @@ A small floating glass widget for Windows 11, built with WinUI 3. It shows the t
 
 - **Glass look**: Windows Acrylic blur with a light tint, white highlight, soft edge and rounded corners.
 - **Clock**: time, full date and local time zone with its UTC offset. Updates automatically when the time zone or daylight saving changes.
-- **Battery**: always shown in the top-right corner. The bar is green, then orange at 20% or below, then red at 10% or below. ⚡ appears while charging.
+- **Battery**: always shown at the bottom of the rail. The bar is green, then orange at 20% or below, then red at 10% or below. ⚡ appears while charging.
 - **Notifications**: a foldable panel listing the notifications in the Windows Notification Center, from all apps, grouped by app like the Notification Center. Dismiss one or clear all. Needs a one-time setup (see [Notifications setup](#notifications-setup)).
 - **Follow-ups**: star (☆) any notification to follow up on it, or type your own follow-up. Items stay until you mark them done, even after the notification is gone. From 5 PM the panel's row turns amber to show how many are left.
 - **Follow-up history**: every follow-up you add, finish or unstar is logged to a CSV file, so you can review past days in Excel.
@@ -89,9 +89,10 @@ To undo the setup: run `Get-AppxPackage singingrocket.Duskmark | Remove-AppxPack
 | Action | How |
 |---|---|
 | Move the widget | Drag it with the left mouse button |
-| Options menu | Right-click the widget, or hover and click ⚙ |
-| Always on top on/off | Hover and click 📌, or use the menu |
-| Show notifications | Click the 🔔 row to expand or collapse it |
+| Fold / unfold the rail | Click the small arrow at the top of the rail |
+| Options menu | Right-click the widget, or click ⚙ Settings in the rail |
+| Always on top, Move away, Click-through | Click the item in the rail's Window section |
+| Show notifications or follow-ups | Click 🔔 or ★ in the rail; the side panel stays open until you click the same icon again |
 | Dismiss a notification | Hover over it and click ✕, or **Clear all** |
 | Follow up on a notification | Hover over it and click ☆; click ★ again to unstar |
 | Add your own follow-up | Type in **Add a follow-up…** and press Enter or click + |
@@ -110,7 +111,7 @@ Settings (position, options, spectrum source) are saved in `%LOCALAPPDATA%\Duskm
 ### About the audio spectrum
 
 - **Speakers** (default): listens to whatever Windows is playing. It doesn't use the microphone and needs no permission.
-- **Microphone**: listens to the default microphone. While it's active, Windows shows the microphone-in-use icon. On some Bluetooth headsets, turning on the mic switches them to lower-quality call audio.
+- **Microphone**: listens to all active microphones and shows the one that's hearing sound, switching automatically when another becomes clearly louder. Newly plugged-in mics are picked up within a few seconds. While it's active, Windows shows the microphone-in-use icon. Bluetooth headset mics are only used when they're the Windows default, because opening them switches the headset to lower-quality call audio.
 - Audio is analysed in memory only. Nothing is recorded or sent anywhere.
 - Capture pauses while the widget is hidden, and follows you when the default audio device changes.
 
@@ -121,6 +122,7 @@ Duskmark/
   App.xaml(.cs)                   App start-up, single-instance check, shared styles
   MainWindow.xaml(.cs)            The widget: layout, clock, battery, dragging, menus
   MainWindow.Spectrum.cs          Spectrum strip: bars, fade in/out, source selection
+  MainWindow.Rail.cs              Foldable rail: fold state, badges, switches, side panel
   MainWindow.Notifications.cs     Notification panel: refresh, app cards, dismiss, clear all
   MainWindow.FollowUps.cs         Follow-ups: star toggle, manual entry, closing comments, history, end-of-day highlight
   MainWindow.Dodge.cs             Move away from mouse: slide aside, return home, right-side grab
@@ -129,7 +131,8 @@ Duskmark/
   Notifications/FollowUpHistory.cs  Appends follow-up events to the history CSV
   Packaging/AppxManifest.xml      Identity package that grants notification access
   Packaging/Register-Duskmark.ps1    One-time setup: certificate, signing, registration
-  Audio/AudioCapture.cs           Speaker (loopback) and microphone capture via Windows Core Audio
+  Audio/AudioCapture.cs           Chooses the source: speaker loopback, or the loudest active microphone
+  Audio/DeviceStream.cs           Captures one audio device via Windows Core Audio
   Audio/SpectrumAnalyzer.cs       FFT and log-spaced frequency bands with smoothing
   Audio/CoreAudioInterop.cs       Windows Core Audio (WASAPI) definitions
   AlwaysActiveAcrylicBackdrop.cs  Acrylic that stays translucent when the window isn't focused

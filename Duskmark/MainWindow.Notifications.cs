@@ -302,10 +302,7 @@ public sealed partial class MainWindow
 
     private async void NotificationsHeader_Click(object sender, RoutedEventArgs e)
     {
-        _notificationsExpanded = !_notificationsExpanded;
-        NotificationsPanel.Visibility = _notificationsExpanded ? Visibility.Visible : Visibility.Collapsed;
-        NotificationsChevron.Glyph = _notificationsExpanded ? "\uE70E" : "\uE70D";
-        ResizeToContent();
+        TogglePanel("notif");
 
         if (_notificationsExpanded && _notificationAccess == NotificationAccess.Denied)
         {

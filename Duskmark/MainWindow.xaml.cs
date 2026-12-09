@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -17,6 +18,8 @@ public sealed partial class MainWindow : Window
 {
     private const double BatteryInnerWidth = 18;
     private const double DefaultMarginDip = 24;
+    private const uint WmGetMinMaxInfo = 0x0024;
+    private static readonly UIntPtr MinSizeSubclassId = 3;
 
     private readonly IntPtr _hwnd;
     private readonly OverlappedPresenter _presenter;
@@ -24,6 +27,7 @@ public sealed partial class MainWindow : Window
     private readonly DispatcherQueueTimer _clockTimer;
     private readonly TrayIcon _tray;
     private readonly AlwaysActiveAcrylicBackdrop _backdrop;
+    private readonly NativeMethods.SubclassProc _minSizeProc;
     private readonly SolidColorBrush _greenBrush = new(Color.FromArgb(0xFF, 0x2F, 0xB3, 0x5A));
     private readonly SolidColorBrush _orangeBrush = new(Color.FromArgb(0xFF, 0xF5, 0xA5, 0x24));
     private readonly SolidColorBrush _redBrush = new(Color.FromArgb(0xFF, 0xE5, 0x48, 0x4D));
@@ -53,6 +57,8 @@ public sealed partial class MainWindow : Window
         AppWindow.IsShownInSwitchers = false;
         AppWindow.Title = "Duskmark";
         AppWindow.Changed += AppWindow_Changed;
+        _minSizeProc = RemoveMinimumSize;
+        NativeMethods.SetWindowSubclass(_hwnd, _minSizeProc, MinSizeSubclassId, UIntPtr.Zero);
         NativeMethods.SetClickThrough(_hwnd, _settings.ClickThrough);
 
         double scale = NativeMethods.GetDpiForWindow(_hwnd) / 96.0;
@@ -78,12 +84,25 @@ public sealed partial class MainWindow : Window
         UpdateBattery();
 
         _tray = new TrayIcon(_hwnd, "Duskmark") { LeftClick = ToggleVisibility, MenuProvider = BuildTrayMenu };
-        UpdatePinGlyph();
         InitializeSpectrum();
         InitializeDodge();
+        InitializeRail();
 
         Root.Loaded += Root_Loaded;
         Closed += MainWindow_Closed;
+    }
+
+    /// <summary>Windows keeps windows at least ~136 px wide; the folded rail needs to be narrower.</summary>
+    private IntPtr RemoveMinimumSize(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, UIntPtr idSubclass, UIntPtr refData)
+    {
+        if (msg == WmGetMinMaxInfo)
+        {
+            // MINMAXINFO.ptMinTrackSize starts after three POINTs.
+            Marshal.WriteInt32(lParam, 24, 1);
+            Marshal.WriteInt32(lParam, 28, 1);
+            return IntPtr.Zero;
+        }
+        return NativeMethods.DefSubclassProc(hWnd, msg, wParam, lParam);
     }
 
     private static bool IsOnScreen(PointInt32 point) =>
@@ -116,6 +135,9 @@ public sealed partial class MainWindow : Window
 
     private void ResizeToContent()
     {
+        // The side panel is as tall as the rail; its list scrolls.
+        Rail.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        SidePanel.Height = Rail.DesiredSize.Height;
         Root.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         double scale = Root.XamlRoot.RasterizationScale;
         AppWindow.ResizeClient(new SizeInt32(
@@ -156,6 +178,8 @@ public sealed partial class MainWindow : Window
         var culture = CultureInfo.CurrentCulture;
         TimeText.Text = now.ToString("h:mm", culture);
         AmPmText.Text = now.ToString("tt", culture);
+        MiniTimeText.Text = TimeText.Text;
+        MiniAmPmText.Text = AmPmText.Text;
         DateText.Text = now.ToString("dddd, MMMM d", culture);
         TimeZoneText.Text = FormatTimeZone(TimeZoneInfo.Local, now);
     }
@@ -185,21 +209,9 @@ public sealed partial class MainWindow : Window
         BatteryPercentText.Text = $"{percent}%";
         BatteryFill.Width = BatteryInnerWidth * percent / 100.0;
         BatteryFill.Fill = percent <= 10 ? _redBrush : percent <= 20 ? _orangeBrush : _greenBrush;
-        ChargingIcon.Visibility = status == BatteryStatus.Charging || (pluggedIn && status == BatteryStatus.Idle)
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-    }
-
-    private void Root_PointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        Tools.Opacity = 1;
-        BatteryBadge.Opacity = 0;
-    }
-
-    private void Root_PointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        Tools.Opacity = 0;
-        BatteryBadge.Opacity = 1;
+        bool charging = status == BatteryStatus.Charging || (pluggedIn && status == BatteryStatus.Idle);
+        ChargingIcon.Visibility = charging ? Visibility.Visible : Visibility.Collapsed;
+        BatteryStateText.Text = status == BatteryStatus.Charging ? "Charging" : pluggedIn ? "Plugged in" : "On battery";
     }
 
     private void Root_PointerPressed(object sender, PointerRoutedEventArgs e)
@@ -250,7 +262,8 @@ public sealed partial class MainWindow : Window
 
     private void SavePosition()
     {
-        _settings.X = HomePosition.X;
+        // Save where the rail is, even while a panel that opened to its left has shifted the window.
+        _settings.X = HomePosition.X + _panelShift;
         _settings.Y = HomePosition.Y;
         _settings.Save();
     }
@@ -286,8 +299,6 @@ public sealed partial class MainWindow : Window
         _settings.Save();
     }
 
-    private void PinButton_Click(object sender, RoutedEventArgs e) => SetAlwaysOnTop(!_settings.AlwaysOnTop);
-
     private void SettingsButton_Click(object sender, RoutedEventArgs e) => WidgetMenu.ShowAt(SettingsButton);
 
     private void AlwaysOnTopItem_Click(object sender, RoutedEventArgs e) => SetAlwaysOnTop(AlwaysOnTopItem.IsChecked);
@@ -306,7 +317,7 @@ public sealed partial class MainWindow : Window
     {
         _settings.AlwaysOnTop = value;
         _presenter.IsAlwaysOnTop = value;
-        UpdatePinGlyph();
+        UpdateRailSwitches();
         _settings.Save();
     }
 
@@ -320,13 +331,8 @@ public sealed partial class MainWindow : Window
     {
         _settings.ClickThrough = value;
         NativeMethods.SetClickThrough(_hwnd, value);
+        UpdateRailSwitches();
         _settings.Save();
-    }
-
-    private void UpdatePinGlyph()
-    {
-        PinGlyph.Glyph = _settings.AlwaysOnTop ? "\uE840" : "\uE718";
-        PinButton.Opacity = _settings.AlwaysOnTop ? 1.0 : 0.6;
     }
 
     private void ToggleVisibility()
@@ -366,6 +372,7 @@ public sealed partial class MainWindow : Window
         _dodgeTimer?.Stop();
         SavePosition();
         _tray.Dispose();
+        NativeMethods.RemoveWindowSubclass(_hwnd, _minSizeProc, MinSizeSubclassId);
         Application.Current.Exit();
     }
 }

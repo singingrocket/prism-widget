@@ -55,6 +55,17 @@ public sealed partial class MainWindow
     private void ApplySpectrumSource()
     {
         bool active = _settings.SpectrumSource != AudioSource.Off && AppWindow.IsVisible;
+        var stripVisibility = _settings.SpectrumSource == AudioSource.Off || _settings.RailExpanded
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+        if (SpectrumStrip.Visibility != stripVisibility)
+        {
+            SpectrumStrip.Visibility = stripVisibility;
+            if (Root.XamlRoot is not null)
+            {
+                ResizeToContent();
+            }
+        }
         _analyzer.GainDb = _settings.SpectrumSource == AudioSource.Microphone ? MicrophoneGainDb : 0;
         _audio.Start(active ? _settings.SpectrumSource : AudioSource.Off);
         if (active && !_spectrumRendering)
@@ -96,27 +107,24 @@ public sealed partial class MainWindow
             return;
         }
         _spectrumShown = show;
-        SpectrumStrip.Opacity = show ? 1 : 0;
-        if (show)
+        // The strip keeps its space in the rail and only dims in silence, so the rail never changes height.
+        SpectrumStrip.Opacity = show ? 1 : 0.35;
+    }
+
+    /// <summary>Folded rail: show every fifth bar so the strip fits the narrow width.</summary>
+    private void ApplySpectrumLayout(bool narrow)
+    {
+        if (_spectrumBars[0] is null)
         {
-            SpectrumStrip.Visibility = Visibility.Visible;
-            ResizeToContent();
+            return;
         }
-        else
+        SpectrumStrip.ColumnSpacing = narrow ? 0 : 2;
+        for (int i = 0; i < _spectrumBars.Length; i++)
         {
-            // Collapse once the fade-out has finished so the card shrinks back.
-            var timer = DispatcherQueue.CreateTimer();
-            timer.Interval = TimeSpan.FromMilliseconds(450);
-            timer.IsRepeating = false;
-            timer.Tick += (_, _) =>
-            {
-                if (!_spectrumShown)
-                {
-                    SpectrumStrip.Visibility = Visibility.Collapsed;
-                    ResizeToContent();
-                }
-            };
-            timer.Start();
+            bool visible = !narrow || i % 5 == 2;
+            SpectrumStrip.ColumnDefinitions[i].Width = visible ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+            _spectrumBars[i].Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            _spectrumBars[i].Margin = narrow ? new Thickness(1.5, 0, 1.5, 0) : new Thickness(0);
         }
     }
 
@@ -125,6 +133,7 @@ public sealed partial class MainWindow
         _settings.SpectrumSource = Enum.Parse<AudioSource>((string)((RadioMenuFlyoutItem)sender).Tag);
         _settings.Save();
         ApplySpectrumSource();
+        UpdateRailSwitches();
     }
 
     private void StopSpectrum()

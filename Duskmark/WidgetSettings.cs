@@ -22,6 +22,9 @@ internal sealed class WidgetSettings
 
     /// <summary>Slide out of the mouse's way, except when it approaches from the right (grab) side.</summary>
     public bool MoveAwayFromMouse { get; set; }
+
+    /// <summary>Whether the rail is unfolded (labels) or folded (icons only).</summary>
+    public bool RailExpanded { get; set; }
     public double Transparency { get; set; } = 0.4;
 
     [JsonConverter(typeof(JsonStringEnumConverter<AudioSource>))]

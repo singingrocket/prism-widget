@@ -38,6 +38,7 @@ public sealed partial class MainWindow
         _settings.MoveAwayFromMouse = value;
         _settings.Save();
         ApplyMoveAway();
+        UpdateRailSwitches();
     }
 
     private void ApplyMoveAway()
@@ -81,7 +82,7 @@ public sealed partial class MainWindow
         }
         AnimateTowardTarget();
 
-        bool busy = _menuOpen || FocusManager.GetFocusedElement(Root.XamlRoot) is TextBox;
+        bool busy = _menuOpen || PanelOpen || FocusManager.GetFocusedElement(Root.XamlRoot) is TextBox;
         double scale = NativeMethods.GetDpiForWindow(_hwnd) / 96.0;
         int margin = (int)(DodgeMarginDip * scale);
         NativeMethods.GetCursorPos(out var cursor);

@@ -17,22 +17,67 @@
                 <GradientStop Color="#B3A56EFF" Offset="1" />
             </LinearGradientBrush>
 
-            <Style x:Key="ToolButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-                <Setter Property="Width" Value="28" />
-                <Setter Property="Height" Value="28" />
-                <Setter Property="Padding" Value="0" />
-                <Setter Property="CornerRadius" Value="8" />
-                <Setter Property="Background" Value="#8CFFFFFF" />
-                <Setter Property="BorderBrush" Value="#CCFFFFFF" />
-            </Style>
+            <!-- Rail -->
+            <SolidColorBrush x:Key="RailAccentBrush" Color="#4C78FF" />
+            <SolidColorBrush x:Key="RailActiveBrush" Color="#BFFFFFFF" />
 
-            <Style x:Key="PanelHeaderStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Style x:Key="RailItemStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Height" Value="38" />
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                <Setter Property="Padding" Value="8,4" />
-                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Padding" Value="10,0" />
+                <Setter Property="CornerRadius" Value="11" />
                 <Setter Property="Background" Value="Transparent" />
                 <Setter Property="BorderThickness" Value="0" />
+            </Style>
+
+            <Style x:Key="RailLabelStyle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="Margin" Value="10,0,0,0" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </Style>
+
+            <Style x:Key="RailSectionStyle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="10" />
+                <Setter Property="FontWeight" Value="Bold" />
+                <Setter Property="CharacterSpacing" Value="80" />
+                <Setter Property="Opacity" Value="0.5" />
+                <Setter Property="Margin" Value="10,10,0,2" />
+            </Style>
+
+            <Style x:Key="RailCountStyle" TargetType="Border">
+                <Setter Property="Background" Value="#12000000" />
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="Padding" Value="8,1,8,2" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="RailDotStyle" TargetType="Border">
+                <Setter Property="MinWidth" Value="15" />
+                <Setter Property="Height" Value="15" />
+                <Setter Property="Padding" Value="4,0" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="HorizontalAlignment" Value="Right" />
+                <Setter Property="VerticalAlignment" Value="Top" />
+                <Setter Property="Margin" Value="0,-9,-12,0" />
+            </Style>
+
+            <Style x:Key="RailDotTextStyle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="9" />
+                <Setter Property="FontWeight" Value="Bold" />
+                <Setter Property="Foreground" Value="White" />
+                <Setter Property="HorizontalAlignment" Value="Center" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="RailSwitchStyle" TargetType="Border">
+                <Setter Property="Width" Value="34" />
+                <Setter Property="Height" Value="18" />
+                <Setter Property="CornerRadius" Value="9" />
+                <Setter Property="Background" Value="#26000000" />
+                <Setter Property="VerticalAlignment" Value="Center" />
             </Style>
 
             <!-- Notification Center-style card -->
